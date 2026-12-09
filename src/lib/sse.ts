@@ -10,13 +10,47 @@ interface OpenAIMessage {
   content: string | OpenAIContentPart[];
 }
 
+interface GoogleSearchTool {
+  google_search: Record<string, never>;
+}
+
+interface ChatCompletionPayload {
+  model: string;
+  messages: OpenAIMessage[];
+  stream: boolean;
+  tools?: GoogleSearchTool[];
+}
+
 export interface StreamChatParams {
   apiKey: string;
   baseUrl?: string;
   model: string;
   messages: ChatMessage[];
+  webSearchEnabled?: boolean;
   signal?: AbortSignal;
   onDelta: (chunk: string) => void;
+}
+
+export function formatLocalDateTime(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  const weekdays = ["日", "一", "二", "三", "四", "五", "六"];
+  const weekday = weekdays[date.getDay()];
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${year}年${month}月${day}日 星期${weekday} ${hours}:${minutes}`;
+}
+
+function buildImplicitSystemPrompt(webSearchEnabled: boolean): string {
+  const localTime = formatLocalDateTime(new Date());
+  const timeInstruction = `当前实时本地时间是：${localTime}。请严格以该准确时间为基准处理所有涉及日期、时间或时效性的问题。`;
+
+  if (!webSearchEnabled) {
+    return timeInstruction;
+  }
+
+  return `${timeInstruction}\n已开启实时联网搜索模式，请务必基于最新实时检索结果与当前准确时间作答，并在回答末尾列出参考来源（如有）。`;
 }
 
 function buildEndpointUrl(baseUrl?: string): string {
@@ -27,8 +61,16 @@ function buildEndpointUrl(baseUrl?: string): string {
   return `${cleanBase}/chat/completions`;
 }
 
-function formatMessagesForApi(messages: ChatMessage[]): OpenAIMessage[] {
-  return messages
+function formatMessagesForApi(
+  messages: ChatMessage[],
+  webSearchEnabled: boolean
+): OpenAIMessage[] {
+  const systemMessage: OpenAIMessage = {
+    role: "system",
+    content: buildImplicitSystemPrompt(webSearchEnabled),
+  };
+
+  const conversationMessages: OpenAIMessage[] = messages
     .filter((m) => !m.isError)
     .map((msg) => {
       const docContext =
@@ -67,6 +109,55 @@ function formatMessagesForApi(messages: ChatMessage[]): OpenAIMessage[] {
         content: combinedText || msg.content,
       };
     });
+
+  return [systemMessage, ...conversationMessages];
+}
+
+function buildAttemptPayloads(
+  model: string,
+  messages: OpenAIMessage[],
+  webSearchEnabled: boolean
+): Array<{ payload: ChatCompletionPayload; isOnlineSuffix: boolean }> {
+  if (!webSearchEnabled) {
+    return [
+      {
+        payload: { model, messages, stream: true },
+        isOnlineSuffix: false,
+      },
+    ];
+  }
+
+  const isGemini = model.toLowerCase().startsWith("gemini-");
+
+  if (isGemini) {
+    return [
+      {
+        payload: {
+          model,
+          messages,
+          stream: true,
+          tools: [{ google_search: {} }],
+        },
+        isOnlineSuffix: false,
+      },
+      {
+        payload: { model, messages, stream: true },
+        isOnlineSuffix: false,
+      },
+    ];
+  }
+
+  const onlineModel = model.endsWith(":online") ? model : `${model}:online`;
+  return [
+    {
+      payload: { model: onlineModel, messages, stream: true },
+      isOnlineSuffix: true,
+    },
+    {
+      payload: { model, messages, stream: true },
+      isOnlineSuffix: false,
+    },
+  ];
 }
 
 function formatApiErrorMessage(status: number, detail: string): string {
@@ -90,37 +181,61 @@ export async function streamChatCompletion({
   baseUrl,
   model,
   messages,
+  webSearchEnabled = true,
   signal,
   onDelta,
 }: StreamChatParams): Promise<void> {
   const endpoint = buildEndpointUrl(baseUrl);
-  const payloadMessages = formatMessagesForApi(messages);
+  const payloadMessages = formatMessagesForApi(messages, webSearchEnabled);
+  const attempts = buildAttemptPayloads(
+    model,
+    payloadMessages,
+    webSearchEnabled
+  );
 
-  let response: Response;
-  try {
-    response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey.trim()}`,
-      },
-      body: JSON.stringify({
-        model,
-        messages: payloadMessages,
-        stream: true,
-      }),
-      signal,
-    });
-  } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      throw err;
+  let response: Response | null = null;
+
+  for (let i = 0; i < attempts.length; i++) {
+    const { payload, isOnlineSuffix } = attempts[i];
+    const hasNextFallback = i < attempts.length - 1;
+
+    try {
+      response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey.trim()}`,
+        },
+        body: JSON.stringify(payload),
+        signal,
+      });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        throw err;
+      }
+      throw new Error(
+        "无法连接到 AI 接口服务器，请检查网络连接、Base URL 配置或浏览器插件拦截状态。"
+      );
     }
-    throw new Error(
-      "无法连接到 AI 接口服务器，请检查网络连接、Base URL 配置或浏览器插件拦截状态。"
-    );
-  }
 
-  if (!response.ok) {
+    if (response.ok) {
+      break;
+    }
+
+    const shouldSilentRetry =
+      hasNextFallback &&
+      (response.status === 400 ||
+        response.status === 422 ||
+        (isOnlineSuffix && response.status === 404));
+
+    if (shouldSilentRetry) {
+      await response.body?.cancel().catch(() => {});
+      if (signal?.aborted) {
+        throw new DOMException("Aborted", "AbortError");
+      }
+      continue;
+    }
+
     let errorDetail = response.statusText;
     try {
       const text = await response.text();
@@ -128,9 +243,7 @@ export async function streamChatCompletion({
         try {
           const parsed = JSON.parse(text);
           errorDetail =
-            parsed?.error?.message ||
-            parsed?.message ||
-            text;
+            parsed?.error?.message || parsed?.message || text;
         } catch {
           errorDetail = text;
         }
@@ -139,6 +252,10 @@ export async function streamChatCompletion({
       // ignore body read error
     }
     throw new Error(formatApiErrorMessage(response.status, errorDetail));
+  }
+
+  if (!response) {
+    throw new Error("未收到服务器响应，请稍后重试。");
   }
 
   const contentType = response.headers.get("content-type") || "";
@@ -192,12 +309,6 @@ export async function streamChatCompletion({
           const delta = parsed?.choices?.[0]?.delta;
           if (typeof delta?.content === "string" && delta.content.length > 0) {
             onDelta(delta.content);
-          } else if (
-            typeof delta?.reasoning_content === "string" &&
-            delta.reasoning_content.length > 0 &&
-            !delta?.content
-          ) {
-            // Optional fallback if an endpoint streams reasoning without separate field
           }
         } catch (parseErr) {
           if (

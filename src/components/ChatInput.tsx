@@ -21,6 +21,8 @@ interface ChatInputProps {
   onImagesChange: React.Dispatch<React.SetStateAction<ImageAttachment[]>>;
   documents: DocumentAttachment[];
   onDocumentsChange: React.Dispatch<React.SetStateAction<DocumentAttachment[]>>;
+  webSearchEnabled: boolean;
+  onToggleWebSearch: () => void;
   onSubmit: () => void;
   onStop: () => void;
   isStreaming: boolean;
@@ -38,6 +40,8 @@ export default function ChatInput({
   onImagesChange,
   documents,
   onDocumentsChange,
+  webSearchEnabled,
+  onToggleWebSearch,
   onSubmit,
   onStop,
   isStreaming,
@@ -260,8 +264,8 @@ export default function ChatInput({
         />
 
         {/* Bottom Action Row */}
-        <div className="flex items-center justify-between px-3 pb-2.5 pt-1">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2 px-3 pb-2.5 pt-1">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <input
               ref={fileInputRef}
               type="file"
@@ -294,6 +298,26 @@ export default function ChatInput({
                   <span>上传文件</span>
                 </>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleWebSearch}
+              disabled={isStreaming}
+              aria-pressed={webSearchEnabled}
+              title={
+                webSearchEnabled
+                  ? "已开启实时联网搜索，点击关闭"
+                  : "已关闭实时联网搜索，点击开启"
+              }
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-all disabled:cursor-not-allowed disabled:opacity-60 ${
+                webSearchEnabled
+                  ? "border-accent/50 bg-accent/10 text-accent shadow-sm dark:border-accent/50 dark:bg-accent/15"
+                  : "border-black/[0.08] bg-transparent text-[#6B6860] hover:border-black/15 hover:bg-black/[0.04] hover:text-[#1A1917] dark:border-white/10 dark:text-[#9C998F] dark:hover:border-white/20 dark:hover:bg-white/[0.06] dark:hover:text-[#F2F0EA]"
+              }`}
+            >
+              <span aria-hidden="true">🌐</span>
+              <span>联网搜索</span>
             </button>
           </div>
 

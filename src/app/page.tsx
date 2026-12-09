@@ -83,6 +83,7 @@ export default function HomePage() {
   const [attachedDocuments, setAttachedDocuments] = useState<
     DocumentAttachment[]
   >([]);
+  const [webSearchEnabled, setWebSearchEnabled] = useState(true);
   const [streamingConvId, setStreamingConvId] = useState<string | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
 
@@ -261,6 +262,7 @@ export default function HomePage() {
         baseUrl: apiConfig.baseUrl,
         model: modelToUse,
         messages: historyForRequest,
+        webSearchEnabled,
         signal: controller.signal,
         onDelta: (chunk) => {
           setConversations((prev) =>
@@ -603,6 +605,8 @@ export default function HomePage() {
           onImagesChange={setAttachedImages}
           documents={attachedDocuments}
           onDocumentsChange={setAttachedDocuments}
+          webSearchEnabled={webSearchEnabled}
+          onToggleWebSearch={() => setWebSearchEnabled((prev) => !prev)}
           onSubmit={handleSendMessage}
           onStop={handleStopGenerating}
           isStreaming={isStreaming}
