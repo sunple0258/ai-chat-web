@@ -1,0 +1,196 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg-primary: #faf9f6;
+    --bg-elevated: #ffffff;
+    --bg-muted: #f3f1ec;
+    --border-subtle: rgba(0, 0, 0, 0.08);
+    --text-primary: #1a1917;
+    --text-secondary: #6b6860;
+  }
+
+  .dark {
+    --bg-primary: #141413;
+    --bg-elevated: #1e1e1c;
+    --bg-muted: #262623;
+    --border-subtle: rgba(255, 255, 255, 0.09);
+    --text-primary: #f2f0ea;
+    --text-secondary: #9c998f;
+  }
+
+  html,
+  body {
+    height: 100%;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 118, 110, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 118, 110, 0.45);
+}
+
+/* Markdown Typography */
+.markdown-body {
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  word-break: break-word;
+}
+
+.markdown-body > *:first-child {
+  margin-top: 0 !important;
+}
+
+.markdown-body > *:last-child {
+  margin-bottom: 0 !important;
+}
+
+.markdown-body p {
+  margin-top: 0.65em;
+  margin-bottom: 0.65em;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4 {
+  font-weight: 600;
+  line-height: 1.35;
+  margin-top: 1.25em;
+  margin-bottom: 0.5em;
+  letter-spacing: -0.01em;
+}
+
+.markdown-body h1 {
+  font-size: 1.35rem;
+}
+
+.markdown-body h2 {
+  font-size: 1.18rem;
+}
+
+.markdown-body h3 {
+  font-size: 1.05rem;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  margin-top: 0.5em;
+  margin-bottom: 0.75em;
+  padding-left: 1.45em;
+}
+
+.markdown-body ul {
+  list-style-type: disc;
+}
+
+.markdown-body ol {
+  list-style-type: decimal;
+}
+
+.markdown-body li {
+  margin-top: 0.25em;
+  margin-bottom: 0.25em;
+}
+
+.markdown-body li > p {
+  margin-top: 0.25em;
+  margin-bottom: 0.25em;
+}
+
+.markdown-body blockquote {
+  margin: 0.85em 0;
+  padding: 0.4em 0.9em;
+  border-left: 3px solid #d97757;
+  background-color: rgba(217, 119, 87, 0.06);
+  border-radius: 0 0.5rem 0.5rem 0;
+  color: var(--text-secondary);
+}
+
+.markdown-body hr {
+  margin: 1.25em 0;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.markdown-body a {
+  color: #d97757;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.markdown-body a:hover {
+  opacity: 0.85;
+}
+
+.markdown-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+.markdown-body th,
+.markdown-body td {
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border-subtle);
+  text-align: left;
+}
+
+.markdown-body th {
+  font-weight: 600;
+  background-color: var(--bg-muted);
+}
+
+.markdown-body tr:nth-child(even) td {
+  background-color: rgba(128, 128, 128, 0.03);
+}
+
+.markdown-body .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.5rem 0;
+  margin: 0.75rem 0;
+}
+
+/* Streaming cursor pulse */
+@keyframes cursorBlink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.2;
+  }
+}
+
+.streaming-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 1.05em;
+  margin-left: 3px;
+  vertical-align: text-bottom;
+  border-radius: 2px;
+  background-color: #d97757;
+  animation: cursorBlink 0.9s infinite ease-in-out;
+}
