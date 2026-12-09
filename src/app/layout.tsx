@@ -3,9 +3,9 @@ import "katex/dist/katex.min.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "ScholarAI · 极简智能学术对话助手",
+  title: "AIProxy · 全能多模型智能工作台",
   description:
-    "现代极简商业级 AI 对话工作台，支持 Gemini 3.5 Flash、GPT-4o Mini 与 Claude Haiku 4.5 多模态流式对话。",
+    "现代极简商业级多模型 AI 对话工作台，支持 Gemini 3.5 Flash、GPT-4o Mini 与 Claude Haiku 4.5 多模态与文档流式对话。",
 };
 
 export const viewport: Viewport = {

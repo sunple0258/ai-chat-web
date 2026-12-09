@@ -36,12 +36,21 @@ import {
   ApiConfig,
   ChatMessage as ChatMessageType,
   Conversation,
+  DocumentAttachment,
   ImageAttachment,
 } from "@/types/chat";
 
-function deriveTitle(text: string, hasImages: boolean): string {
+function deriveTitle(
+  text: string,
+  hasImages: boolean,
+  documents: DocumentAttachment[]
+): string {
   const cleaned = text.replace(/\s+/g, " ").trim();
   if (!cleaned) {
+    if (documents.length > 0) {
+      const name = documents[0].name;
+      return name.length > 26 ? `${name.slice(0, 26)}...` : name;
+    }
     return hasImages ? "图片多模态提问" : "新对话";
   }
   return cleaned.length > 26 ? `${cleaned.slice(0, 26)}...` : cleaned;
@@ -71,6 +80,9 @@ export default function HomePage() {
     useState<string>(DEFAULT_MODEL_ID);
   const [inputValue, setInputValue] = useState("");
   const [attachedImages, setAttachedImages] = useState<ImageAttachment[]>([]);
+  const [attachedDocuments, setAttachedDocuments] = useState<
+    DocumentAttachment[]
+  >([]);
   const [streamingConvId, setStreamingConvId] = useState<string | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
 
@@ -175,6 +187,7 @@ export default function HomePage() {
     setActiveConversationId(null);
     setInputValue("");
     setAttachedImages([]);
+    setAttachedDocuments([]);
     shouldAutoScrollRef.current = true;
     setTimeout(() => textareaRef.current?.focus(), 50);
   };
@@ -303,7 +316,13 @@ export default function HomePage() {
   const handleSendMessage = async () => {
     if (isStreaming) return;
     const trimmedText = inputValue.trim();
-    if (!trimmedText && attachedImages.length === 0) return;
+    if (
+      !trimmedText &&
+      attachedImages.length === 0 &&
+      attachedDocuments.length === 0
+    ) {
+      return;
+    }
 
     if (!apiConfig.apiKey.trim()) {
       setIsApiModalOpen(true);
@@ -316,6 +335,8 @@ export default function HomePage() {
       role: "user",
       content: trimmedText,
       images: attachedImages.length > 0 ? [...attachedImages] : undefined,
+      documents:
+        attachedDocuments.length > 0 ? [...attachedDocuments] : undefined,
       createdAt: now,
     };
 
@@ -335,7 +356,11 @@ export default function HomePage() {
       targetConvId = generateId();
       const newConversation: Conversation = {
         id: targetConvId,
-        title: deriveTitle(trimmedText, attachedImages.length > 0),
+        title: deriveTitle(
+          trimmedText,
+          attachedImages.length > 0,
+          attachedDocuments
+        ),
         modelId: selectedModelId,
         messages: [userMessage, assistantPlaceholder],
         createdAt: now,
@@ -354,7 +379,11 @@ export default function HomePage() {
           if (conv.id !== targetConvId) return conv;
           const nextTitle =
             conv.messages.length === 0
-              ? deriveTitle(trimmedText, attachedImages.length > 0)
+              ? deriveTitle(
+                  trimmedText,
+                  attachedImages.length > 0,
+                  attachedDocuments
+                )
               : conv.title;
           return {
             ...conv,
@@ -370,6 +399,7 @@ export default function HomePage() {
 
     setInputValue("");
     setAttachedImages([]);
+    setAttachedDocuments([]);
 
     await runAssistantStream(
       targetConvId,
@@ -523,7 +553,6 @@ export default function HomePage() {
         >
           {messages.length === 0 ? (
             <WelcomeScreen
-              selectedModelId={selectedModelId}
               onSelectScenario={handleSelectScenario}
               hasApiKey={apiConfig.apiKey.trim().length > 0}
               onOpenApiConfig={() => setIsApiModalOpen(true)}
@@ -572,6 +601,8 @@ export default function HomePage() {
           onChange={setInputValue}
           images={attachedImages}
           onImagesChange={setAttachedImages}
+          documents={attachedDocuments}
+          onDocumentsChange={setAttachedDocuments}
           onSubmit={handleSendMessage}
           onStop={handleStopGenerating}
           isStreaming={isStreaming}

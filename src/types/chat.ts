@@ -7,11 +7,20 @@ export interface ImageAttachment {
   mimeType: string;
 }
 
+export interface DocumentAttachment {
+  id: string;
+  name: string;
+  size: number;
+  extension: string;
+  extractedText: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: Role;
   content: string;
   images?: ImageAttachment[];
+  documents?: DocumentAttachment[];
   modelId?: string;
   createdAt: number;
   isError?: boolean;
@@ -36,10 +45,9 @@ export interface ModelOption {
 
 export interface QuickScenario {
   id: string;
-  title: string;
-  preview: string;
+  emoji: string;
+  label: string;
   prompt: string;
-  icon: "book" | "quiz" | "pen" | "lightbulb";
 }
 
 export interface ApiConfig {

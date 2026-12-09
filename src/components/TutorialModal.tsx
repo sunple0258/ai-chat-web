@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { BookOpen, ImagePlus, Keyboard, Sparkles, X } from "lucide-react";
+import { BookOpen, FileUp, Keyboard, Sparkles, X } from "lucide-react";
 import { TUTORIAL_STEPS } from "@/lib/constants";
 
 interface TutorialModalProps {
@@ -50,7 +50,7 @@ export default function TutorialModal({
               3 步极简使用教程
             </h2>
             <p className="text-xs text-[#6B6860] dark:text-[#9C998F]">
-              专为高校学习与科研场景打造的轻量智能对话台
+              AIProxy 全能多模型智能工作台 · 开箱即用
             </p>
           </div>
         </div>
@@ -78,8 +78,8 @@ export default function TutorialModal({
 
         <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
           <div className="flex items-center gap-2 rounded-xl bg-black/[0.035] px-3 py-2 text-xs text-[#57544D] dark:bg-white/[0.04] dark:text-[#B8B4AA]">
-            <ImagePlus className="h-4 w-4 shrink-0 text-accent" />
-            <span>支持上传课件截图 / Ctrl+V 粘贴图片</span>
+            <FileUp className="h-4 w-4 shrink-0 text-accent" />
+            <span>支持上传图片与 PDF / Word / TXT 文档</span>
           </div>
           <div className="flex items-center gap-2 rounded-xl bg-black/[0.035] px-3 py-2 text-xs text-[#57544D] dark:bg-white/[0.04] dark:text-[#B8B4AA]">
             <Keyboard className="h-4 w-4 shrink-0 text-accent" />

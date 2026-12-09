@@ -2,45 +2,42 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowUp, ImagePlus, Square, X } from "lucide-react";
-import { generateId } from "@/lib/storage";
-import { ImageAttachment } from "@/types/chat";
+import {
+  AlertTriangle,
+  ArrowUp,
+  FileText,
+  Loader2,
+  Paperclip,
+  Square,
+  X,
+} from "lucide-react";
+import { formatFileSize, parseUploadedFile } from "@/lib/fileParser";
+import { DocumentAttachment, ImageAttachment } from "@/types/chat";
 
 interface ChatInputProps {
   value: string;
   onChange: (value: string) => void;
   images: ImageAttachment[];
   onImagesChange: React.Dispatch<React.SetStateAction<ImageAttachment[]>>;
+  documents: DocumentAttachment[];
+  onDocumentsChange: React.Dispatch<React.SetStateAction<DocumentAttachment[]>>;
   onSubmit: () => void;
   onStop: () => void;
   isStreaming: boolean;
   textareaRef: React.RefObject<HTMLTextAreaElement>;
 }
 
-const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
-const MAX_IMAGES_PER_MESSAGE = 4;
-
-function readFileAsDataUrl(file: File): Promise<ImageAttachment> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      resolve({
-        id: generateId(),
-        name: file.name || "pasted-image.png",
-        dataUrl: String(reader.result),
-        mimeType: file.type || "image/png",
-      });
-    };
-    reader.onerror = () => reject(new Error("读取图片失败"));
-    reader.readAsDataURL(file);
-  });
-}
+const MAX_ATTACHMENTS_PER_MESSAGE = 5;
+const ACCEPTED_FILE_TYPES =
+  ".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.wps,.txt,.md,.csv,image/jpeg,image/png,image/webp,application/pdf,text/plain,text/markdown,text/csv,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 export default function ChatInput({
   value,
   onChange,
   images,
   onImagesChange,
+  documents,
+  onDocumentsChange,
   onSubmit,
   onStop,
   isStreaming,
@@ -49,6 +46,7 @@ export default function ChatInput({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isComposing, setIsComposing] = useState(false);
+  const [isParsingFiles, setIsParsingFiles] = useState(false);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
 
   // Auto-resize textarea cleanly up to 200px
@@ -59,34 +57,52 @@ export default function ChatInput({
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
   }, [value, textareaRef]);
 
-  const handleFiles = async (files: FileList | File[]) => {
-    const incoming = Array.from(files).filter((f) =>
-      f.type.startsWith("image/")
-    );
+  const handleFiles = async (fileList: FileList | File[]) => {
+    const incoming = Array.from(fileList);
     if (incoming.length === 0) return;
 
-    const remainingSlots = MAX_IMAGES_PER_MESSAGE - images.length;
+    const currentTotal = images.length + documents.length;
+    const remainingSlots = MAX_ATTACHMENTS_PER_MESSAGE - currentTotal;
     if (remainingSlots <= 0) {
-      setUploadNotice(`单条消息最多支持上传 ${MAX_IMAGES_PER_MESSAGE} 张图片`);
-      setTimeout(() => setUploadNotice(null), 2500);
+      setUploadNotice(`单条消息最多支持附加 ${MAX_ATTACHMENTS_PER_MESSAGE} 个文件`);
       return;
     }
 
-    const validFiles = incoming.slice(0, remainingSlots).filter((file) => {
-      if (file.size > MAX_IMAGE_SIZE_BYTES) {
-        setUploadNotice("单张图片大小不能超过 10MB");
-        setTimeout(() => setUploadNotice(null), 2500);
-        return false;
-      }
-      return true;
-    });
+    const filesToProcess = incoming.slice(0, remainingSlots);
+    setUploadNotice(null);
+    setIsParsingFiles(true);
+
+    const newImages: ImageAttachment[] = [];
+    const newDocs: DocumentAttachment[] = [];
+    const errors: string[] = [];
 
     try {
-      const converted = await Promise.all(validFiles.map(readFileAsDataUrl));
-      onImagesChange((prev) => [...prev, ...converted]);
-    } catch {
-      setUploadNotice("图片读取失败，请重试");
-      setTimeout(() => setUploadNotice(null), 2500);
+      for (const file of filesToProcess) {
+        try {
+          const parsed = await parseUploadedFile(file);
+          if (parsed.kind === "image") {
+            newImages.push(parsed.attachment);
+          } else {
+            newDocs.push(parsed.attachment);
+          }
+        } catch (err) {
+          errors.push(
+            err instanceof Error ? err.message : `解析「${file.name}」失败`
+          );
+        }
+      }
+
+      if (newImages.length > 0) {
+        onImagesChange((prev) => [...prev, ...newImages]);
+      }
+      if (newDocs.length > 0) {
+        onDocumentsChange((prev) => [...prev, ...newDocs]);
+      }
+      if (errors.length > 0) {
+        setUploadNotice(errors.join(" "));
+      }
+    } finally {
+      setIsParsingFiles(false);
     }
   };
 
@@ -94,20 +110,26 @@ export default function ChatInput({
     const items = e.clipboardData?.items;
     if (!items) return;
 
-    const imageFiles: File[] = [];
+    const pastedFiles: File[] = [];
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      if (item.kind === "file" && item.type.startsWith("image/")) {
+      if (item.kind === "file") {
         const file = item.getAsFile();
-        if (file) imageFiles.push(file);
+        if (file) pastedFiles.push(file);
       }
     }
 
-    if (imageFiles.length > 0) {
+    if (pastedFiles.length > 0) {
       e.preventDefault();
-      await handleFiles(imageFiles);
+      await handleFiles(pastedFiles);
     }
   };
+
+  const hasAttachments = images.length > 0 || documents.length > 0;
+  const canSend =
+    !isStreaming &&
+    !isParsingFiles &&
+    (value.trim().length > 0 || hasAttachments);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (
@@ -117,17 +139,32 @@ export default function ChatInput({
       !e.nativeEvent.isComposing
     ) {
       e.preventDefault();
-      if (!isStreaming && (value.trim().length > 0 || images.length > 0)) {
+      if (canSend) {
         onSubmit();
       }
     }
   };
 
-  const canSend =
-    !isStreaming && (value.trim().length > 0 || images.length > 0);
-
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pb-4 pt-2 sm:px-6 sm:pb-6">
+      {/* Friendly Parse / Upload Notice Banner */}
+      {uploadNotice && (
+        <div className="mb-2.5 flex items-start justify-between gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-amber-800 dark:text-amber-200">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>{uploadNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setUploadNotice(null)}
+            className="shrink-0 rounded-md p-0.5 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300"
+            aria-label="关闭提示"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -147,8 +184,8 @@ export default function ChatInput({
             : "border-black/10 focus-within:border-black/20 focus-within:shadow-xl dark:border-white/10 dark:focus-within:border-white/20"
         }`}
       >
-        {/* Image Attachment Previews */}
-        {images.length > 0 && (
+        {/* Attached Images & Documents Preview Strip */}
+        {hasAttachments && (
           <div className="flex flex-wrap gap-2.5 border-b border-black/[0.06] px-3.5 pt-3 pb-2.5 dark:border-white/[0.08]">
             {images.map((img) => (
               <div
@@ -174,6 +211,37 @@ export default function ChatInput({
                 </button>
               </div>
             ))}
+
+            {documents.map((doc) => (
+              <div
+                key={doc.id}
+                className="group relative flex items-center gap-2.5 rounded-xl border border-black/10 bg-[#FAF9F6] py-2 pl-2.5 pr-8 dark:border-white/10 dark:bg-[#141413]"
+              >
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/[0.12] text-accent">
+                  <FileText className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 max-w-[180px]">
+                  <div className="truncate text-xs font-medium text-[#1A1917] dark:text-[#F2F0EA]">
+                    {doc.name}
+                  </div>
+                  <div className="text-[11px] text-[#8C887E]">
+                    {doc.extension} · {formatFileSize(doc.size)}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onDocumentsChange((prev) =>
+                      prev.filter((item) => item.id !== doc.id)
+                    )
+                  }
+                  className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full text-[#8C887E] transition-colors hover:bg-black/10 hover:text-[#1A1917] dark:hover:bg-white/10 dark:hover:text-[#F2F0EA]"
+                  aria-label={`移除文件 ${doc.name}`}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            ))}
           </div>
         )}
 
@@ -187,7 +255,7 @@ export default function ChatInput({
           onPaste={handlePaste}
           onCompositionStart={() => setIsComposing(true)}
           onCompositionEnd={() => setIsComposing(false)}
-          placeholder="输入问题，粘贴课程文本，或直接粘贴/拖拽图片（Enter 发送，Shift+Enter 换行）..."
+          placeholder="输入问题，粘贴文本或图片，或拖拽上传 PDF/Word/TXT 文档（Enter 发送，Shift+Enter 换行）..."
           className="max-h-[200px] min-h-[52px] w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-[0.9375rem] leading-relaxed text-[#1A1917] placeholder:text-[#9C998F] focus:outline-none dark:text-[#F2F0EA]"
         />
 
@@ -197,7 +265,7 @@ export default function ChatInput({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
+              accept={ACCEPTED_FILE_TYPES}
               multiple
               className="hidden"
               onChange={async (e) => {
@@ -211,19 +279,22 @@ export default function ChatInput({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              disabled={isStreaming}
+              disabled={isStreaming || isParsingFiles}
               className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium text-[#6B6860] transition-colors hover:bg-black/[0.05] hover:text-[#1A1917] disabled:opacity-50 dark:text-[#9C998F] dark:hover:bg-white/[0.07] dark:hover:text-[#F2F0EA]"
-              title="上传图片（支持 PNG/JPG/WEBP）"
+              title="支持上传图片（JPG/PNG/WEBP）、PDF、Word/WPS 及文本（TXT/MD/CSV）"
             >
-              <ImagePlus className="h-4 w-4" />
-              <span className="hidden sm:inline">上传图片</span>
+              {isParsingFiles ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin text-accent" />
+                  <span>正在解析文件...</span>
+                </>
+              ) : (
+                <>
+                  <Paperclip className="h-4 w-4" />
+                  <span>上传文件</span>
+                </>
+              )}
             </button>
-
-            {uploadNotice && (
-              <span className="text-xs text-amber-600 dark:text-amber-400">
-                {uploadNotice}
-              </span>
-            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -258,7 +329,7 @@ export default function ChatInput({
       </div>
 
       <p className="mt-2 text-center text-[11px] text-[#8C887E]">
-        所有对话记录均保存在本地浏览器中 · AI 生成内容仅供参考，请结合课程教材核对
+        所有对话记录均保存在本地浏览器中 · AI 生成内容仅供参考，请核实重要信息
       </p>
     </div>
   );

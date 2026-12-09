@@ -31,10 +31,24 @@ function formatMessagesForApi(messages: ChatMessage[]): OpenAIMessage[] {
   return messages
     .filter((m) => !m.isError)
     .map((msg) => {
+      const docContext =
+        msg.documents && msg.documents.length > 0
+          ? msg.documents
+              .map(
+                (doc) =>
+                  `【附件文档：${doc.name}】\n\`\`\`text\n${doc.extractedText}\n\`\`\``
+              )
+              .join("\n\n")
+          : "";
+
+      const combinedText = [docContext, msg.content.trim()]
+        .filter(Boolean)
+        .join("\n\n");
+
       if (msg.role === "user" && msg.images && msg.images.length > 0) {
         const parts: OpenAIContentPart[] = [];
-        if (msg.content.trim().length > 0) {
-          parts.push({ type: "text", text: msg.content });
+        if (combinedText.length > 0) {
+          parts.push({ type: "text", text: combinedText });
         }
         for (const img of msg.images) {
           parts.push({
@@ -50,7 +64,7 @@ function formatMessagesForApi(messages: ChatMessage[]): OpenAIMessage[] {
 
       return {
         role: msg.role,
-        content: msg.content,
+        content: combinedText || msg.content,
       };
     });
 }

@@ -59,13 +59,18 @@ export default function Sidebar({
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-white shadow-sm shadow-accent/25">
             <Sparkles className="h-4 w-4" />
           </div>
-          <div>
-            <span className="text-sm font-semibold tracking-tight">
-              ScholarAI
-            </span>
-            <span className="ml-1.5 rounded-md bg-black/[0.06] px-1.5 py-0.5 text-[10px] font-medium text-[#6B6860] dark:bg-white/[0.08] dark:text-[#9C998F]">
-              Pro
-            </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="text-sm font-semibold tracking-tight">
+                AIProxy
+              </span>
+              <span className="rounded-md bg-black/[0.06] px-1.5 py-0.5 text-[10px] font-medium text-[#6B6860] dark:bg-white/[0.08] dark:text-[#9C998F]">
+                Pro
+              </span>
+            </div>
+            <div className="truncate text-[10.5px] text-[#8C887E]">
+              全能多模型智能工作台
+            </div>
           </div>
         </div>
 

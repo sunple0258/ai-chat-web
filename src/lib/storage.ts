@@ -58,6 +58,10 @@ export function saveConversations(conversations: Conversation[]): void {
         messages: conv.messages.map((msg) => ({
           ...msg,
           images: undefined,
+          documents: msg.documents?.map((doc) => ({
+            ...doc,
+            extractedText: doc.extractedText.slice(0, 2000),
+          })),
         })),
       }));
       window.localStorage.setItem(
